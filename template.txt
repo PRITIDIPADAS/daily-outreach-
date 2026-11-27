@@ -1,0 +1,14 @@
+Subject: A short, honest subject line
+
+Dear {salutation},
+
+One or two sentences on why you are writing to this person, using {major} and {university} from contacts.csv.
+
+What you are asking for, in one sentence.
+
+More about me: {link}
+
+Thank you,
+Your Name
+
+If you would rather not hear from me again, just reply "no".

@@ -1,0 +1,55 @@
+name: Daily outreach emails
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # every day at 03:17 UTC
+  workflow_dispatch: {}      # start a run by hand from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: outreach
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # data.enc holds contacts.csv, template.txt and do_not_email.txt, encrypted.
+      # Only the DATA_KEY secret can open it, so the public repo shows nothing private.
+      - name: Unlock private data
+        env:
+          DATA_KEY: ${{ secrets.DATA_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:DATA_KEY -in data.enc | tar -xzf -
+
+      - name: Send today's batch
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          LINK: ${{ secrets.LINK }}
+          SENDER_NAME: ${{ secrets.SENDER_NAME }}
+          DAILY_LIMIT: ${{ vars.DAILY_LIMIT || '400' }}
+          MIN_GAP: "20"
+          MAX_GAP: "40"
+        run: python send_batch.py 2>&1 | grep -v -E '^(To:|Dear )'
+
+      - name: Lock data again and save progress
+        if: always()
+        env:
+          DATA_KEY: ${{ secrets.DATA_KEY }}
+        run: |
+          tar -czf - contacts.csv template.txt do_not_email.txt | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:DATA_KEY -out data.enc
+          rm -f contacts.csv template.txt do_not_email.txt
+          git config user.name "outreach-bot"
+          git config user.email "outreach-bot@users.noreply.github.com"
+          git add data.enc
+          git diff --cached --quiet || git commit -m "Daily progress $(date -u +%F)"
+          git push
